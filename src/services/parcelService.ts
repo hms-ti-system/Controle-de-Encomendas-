@@ -307,6 +307,7 @@ export interface RegisterParcelInput {
   packagePhotoDataUrl?: string;
   residentUid: string;
   residentEmail: string;
+  residentPhone?: string;
   actorName: string;
   actorRole: UserRole;
 }
@@ -324,6 +325,7 @@ export async function registerParcelWithNotification(
   const notificationId = generateId('ntf');
 
   const cleanResidentEmail = input.residentEmail.trim().toLowerCase().slice(0, 120);
+  const cleanResidentPhone = (input.residentPhone || '').trim().slice(0, 30);
   const cleanResidentUid = input.residentUid.trim().slice(0, 128);
   const cleanSender = input.senderName.trim().slice(0, 140);
   const cleanRecipient = input.recipientName.trim().slice(0, 140);
@@ -376,6 +378,7 @@ export async function registerParcelWithNotification(
     signaturePhotoId: '',
     residentUid: cleanResidentUid,
     residentEmail: cleanResidentEmail,
+    residentPhone: cleanResidentPhone,
     registeredByUid: user.uid,
     registeredByName: cleanActor,
     receivedByName: '',
@@ -640,3 +643,79 @@ export async function deleteResident(residentId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export interface WhatsAppDispatchResult {
+  mode: 'cloud_api' | 'wa_link';
+  normalizedPhone: string;
+  waUrl: string;
+  messageId?: string;
+  apiFallbackReason?: string;
+}
+
+export async function sendParcelWhatsAppMessage(params: {
+  parcel: Parcel;
+  phone: string;
+  message: string;
+  actorName: string;
+  actorRole: UserRole;
+}): Promise<WhatsAppDispatchResult> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Usuário não autenticado.');
+
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/whatsapp/send', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      phone: params.phone,
+      message: params.message,
+    }),
+  });
+
+  const payload = (await res.json()) as WhatsAppDispatchResult & { error?: string };
+  if (!res.ok) {
+    throw new Error(payload.error || 'Falha ao enviar mensagem pelo WhatsApp.');
+  }
+
+  const movementId = generateId('mov');
+  const cleanPhone = params.phone.trim().slice(0, 30);
+  const cleanActor = params.actorName.trim().slice(0, 120) || 'Porteiro';
+  const batch = writeBatch(db);
+
+  if (params.parcel.status !== 'delivered') {
+    batch.update(doc(db, 'parcels', params.parcel.id), {
+      residentPhone: cleanPhone,
+      movementCount: params.parcel.movementCount + 1,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  batch.set(doc(db, 'parcels', params.parcel.id, 'movements', movementId), {
+    id: movementId,
+    parcelId: params.parcel.id,
+    type: 'whatsapp_sent',
+    title:
+      payload.mode === 'cloud_api'
+        ? 'Mensagem enviada automaticamente no WhatsApp'
+        : 'Mensagem preparada para WhatsApp do morador',
+    description: `Destinatário: ${params.parcel.recipientName} (${cleanPhone}).`,
+    actorUid: user.uid,
+    actorName: cleanActor,
+    actorRole: params.actorRole,
+    photoId: '',
+    signaturePhotoId: '',
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `parcels/${params.parcel.id}/movements/${movementId}`);
+  }
+
+  return payload;
+}
+

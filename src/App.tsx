@@ -20,6 +20,7 @@ import { ReceiveParcelView } from './components/ReceiveParcelView';
 import { ResidentMobileView } from './components/ResidentMobileView';
 import { ResidentsView } from './components/ResidentsView';
 import { SignaturePadModal } from './components/SignaturePadModal';
+import { WhatsAppModal } from './components/WhatsAppModal';
 import { auth, googleProvider } from './lib/firebase';
 import {
   playNotificationChime,
@@ -61,6 +62,7 @@ function AppShell() {
 
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [signatureParcel, setSignatureParcel] = useState<Parcel | null>(null);
+  const [whatsappParcel, setWhatsappParcel] = useState<Parcel | null>(null);
   const [liveToast, setLiveToast] = useState<AppNotification | null>(null);
 
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
@@ -504,6 +506,7 @@ function AppShell() {
             onSelectParcel={(p) => setSelectedParcelId(p.id)}
             onOpenSignaturePad={(p) => setSignatureParcel(p)}
             onRequestSignature={handleRequestSignature}
+            onOpenWhatsApp={(p) => setWhatsappParcel(p)}
             onGoToReceive={isStaffUser ? () => setActiveTab('receive') : undefined}
           />
         )}
@@ -557,6 +560,7 @@ function AppShell() {
         onClose={() => setSelectedParcelId(null)}
         onRequestSignature={handleRequestSignature}
         onOpenSignaturePad={(p) => setSignatureParcel(p)}
+        onOpenWhatsApp={(p) => setWhatsappParcel(p)}
       />
 
       {/* Touch Signature Pad Modal */}
@@ -565,6 +569,14 @@ function AppShell() {
         defaultReceiverName={signatureParcel?.recipientName || profile.name}
         onClose={() => setSignatureParcel(null)}
         onConfirm={handleConfirmSignature}
+      />
+
+      {/* WhatsApp Message Modal */}
+      <WhatsAppModal
+        parcel={whatsappParcel}
+        profile={profile}
+        residents={residents}
+        onClose={() => setWhatsappParcel(null)}
       />
     </div>
   );

@@ -2,15 +2,23 @@ import React, { useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  ExternalLink,
   FileImage,
   Loader2,
-  PackagePlus,
+  MessageCircle,
   ScanLine,
   Send,
   Upload,
 } from 'lucide-react';
-import { compressImageToDataUrl } from '../lib/utils';
-import { registerParcelWithNotification } from '../services/parcelService';
+import {
+  buildParcelWhatsAppMessage,
+  buildWhatsAppDirectUrl,
+  compressImageToDataUrl,
+} from '../lib/utils';
+import {
+  registerParcelWithNotification,
+  sendParcelWhatsAppMessage,
+} from '../services/parcelService';
 import {
   PLATFORMS,
   type LabelExtractionResult,
@@ -51,11 +59,18 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
   const [trackingCode, setTrackingCode] = useState('');
   const [residentUid, setResidentUid] = useState('');
   const [residentEmail, setResidentEmail] = useState('');
+  const [residentPhone, setResidentPhone] = useState('');
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [successInfo, setSuccessInfo] = useState<{ parcelId: string; recipient: string; unit: string } | null>(null);
+  const [successInfo, setSuccessInfo] = useState<{
+    parcelId: string;
+    recipient: string;
+    unit: string;
+    whatsappMode?: 'cloud_api' | 'wa_link';
+    waUrl?: string;
+  } | null>(null);
 
   const matchResidentAutomatically = (detectedName: string, detectedUnit: string) => {
     const cleanName = detectedName.trim().toLowerCase();
@@ -76,6 +91,7 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
     if (matched) {
       setResidentUid(matched.linkedUid || '');
       setResidentEmail(matched.email || '');
+      setResidentPhone(matched.phone || '');
       if (!detectedUnit && matched.unit) {
         setUnit(matched.unit);
       }
@@ -155,6 +171,7 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
     setUnit(found.unit);
     setResidentUid(found.linkedUid || '');
     setResidentEmail(found.email || '');
+    setResidentPhone(found.phone || '');
   };
 
   const handleResetForm = () => {
@@ -166,6 +183,7 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
     setTrackingCode('');
     setResidentUid('');
     setResidentEmail('');
+    setResidentPhone('');
     setNotes('');
     setAnalysisSummary('');
     setAnalysisError('');
@@ -188,6 +206,10 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
 
     setSubmitting(true);
     try {
+      const cleanResidentUid = residentUid || (residentEmail.trim() ? '' : profile.uid);
+      const cleanResidentEmail = residentEmail.trim() || profile.email;
+      const cleanPhone = residentPhone.trim();
+
       const parcelId = await registerParcelWithNotification({
         platform,
         senderName,
@@ -197,16 +219,69 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
         notes,
         labelPhotoDataUrl: labelPhoto,
         packagePhotoDataUrl: packagePhoto || undefined,
-        residentUid: residentUid || (residentEmail.trim() ? '' : profile.uid),
-        residentEmail: residentEmail.trim() || profile.email,
+        residentUid: cleanResidentUid,
+        residentEmail: cleanResidentEmail,
+        residentPhone: cleanPhone,
         actorName: profile.name,
         actorRole: profile.role,
       });
+
+      let whatsappMode: 'cloud_api' | 'wa_link' | undefined;
+      let waUrl: string | undefined;
+
+      if (cleanPhone.replace(/\D/g, '').length >= 10) {
+        const waMsg = buildParcelWhatsAppMessage({
+          recipientName: recipientName.trim(),
+          unit: unit.trim(),
+          platform,
+          senderName: senderName.trim(),
+          trackingCode: trackingCode.trim(),
+          appUrl: typeof window !== 'undefined' ? window.location.origin : '',
+        });
+        waUrl = buildWhatsAppDirectUrl(cleanPhone, waMsg);
+        try {
+          const dispatch = await sendParcelWhatsAppMessage({
+            parcel: {
+              id: parcelId,
+              platform,
+              senderName: senderName.trim(),
+              recipientName: recipientName.trim(),
+              unit: unit.trim(),
+              trackingCode: trackingCode.trim(),
+              notes: notes.trim(),
+              status: 'waiting_pickup',
+              labelPhotoId: 'temp',
+              packagePhotoId: '',
+              deliveryPhotoId: '',
+              signaturePhotoId: '',
+              residentUid: cleanResidentUid,
+              residentEmail: cleanResidentEmail,
+              residentPhone: cleanPhone,
+              registeredByUid: profile.uid,
+              registeredByName: profile.name,
+              receivedByName: '',
+              movementCount: 1,
+              createdAt: null,
+              updatedAt: null,
+            },
+            phone: cleanPhone,
+            message: waMsg,
+            actorName: profile.name,
+            actorRole: profile.role,
+          });
+          whatsappMode = dispatch.mode;
+          waUrl = dispatch.waUrl;
+        } catch {
+          whatsappMode = 'wa_link';
+        }
+      }
 
       setSuccessInfo({
         parcelId,
         recipient: recipientName.trim(),
         unit: unit.trim(),
+        whatsappMode,
+        waUrl,
       });
       handleResetForm();
       onParcelRegistered(parcelId);
@@ -243,16 +318,33 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
       </div>
 
       {successInfo && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-emerald-950">
-              Encomenda registrada e morador notificado instantaneamente
-            </p>
-            <p className="text-xs text-emerald-800 mt-0.5">
-              Destinatário: {successInfo.recipient} ({successInfo.unit}) · Foto da etiqueta, data e hora gravadas no histórico.
-            </p>
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-emerald-950">
+                {successInfo.whatsappMode === 'cloud_api'
+                  ? 'Encomenda registrada, morador notificado e WhatsApp enviado'
+                  : 'Encomenda registrada e morador notificado instantaneamente'}
+              </p>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                Destinatário: {successInfo.recipient} ({successInfo.unit}) · Foto da etiqueta, data e hora gravadas no histórico.
+              </p>
+            </div>
           </div>
+
+          {successInfo.waUrl && successInfo.whatsappMode !== 'cloud_api' && (
+            <a
+              href={successInfo.waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Enviar no WhatsApp
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
         </div>
       )}
 
@@ -513,10 +605,24 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  E-mail do Morador (para notificação direta)
+                  WhatsApp do Morador
+                </label>
+                <input
+                  type="tel"
+                  value={residentPhone}
+                  onChange={(e) => setResidentPhone(e.target.value)}
+                  maxLength={30}
+                  placeholder="(11) 99999-9999"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-tabular text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  E-mail do Morador
                 </label>
                 <input
                   type="email"
@@ -537,7 +643,7 @@ export const ReceiveParcelView: React.FC<ReceiveParcelViewProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   maxLength={400}
-                  placeholder="Ex: Caixa grande, frágil, prateleira B2"
+                  placeholder="Ex: Caixa grande, prateleira B2"
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>

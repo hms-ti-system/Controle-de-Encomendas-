@@ -108,7 +108,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'id', 'platform', 'senderName', 'recipientName', 'unit', 'trackingCode',
         'notes', 'status', 'labelPhotoId', 'packagePhotoId', 'deliveryPhotoId',
-        'signaturePhotoId', 'residentUid', 'residentEmail', 'registeredByUid',
+        'signaturePhotoId', 'residentUid', 'residentEmail', 'residentPhone', 'registeredByUid',
         'registeredByName', 'receivedByName', 'movementCount', 'createdAt', 'updatedAt', 'deliveredAt'
       ]) &&
       isValidId(data.id) &&
@@ -126,6 +126,7 @@ service cloud.firestore {
       data.signaturePhotoId is string && data.signaturePhotoId.size() <= 128 &&
       data.residentUid is string && data.residentUid.size() <= 128 &&
       data.residentEmail is string && data.residentEmail.size() <= 120 &&
+      (!('residentPhone' in data) || (data.residentPhone is string && data.residentPhone.size() <= 30)) &&
       isValidId(data.registeredByUid) &&
       data.registeredByName is string && data.registeredByName.size() >= 1 && data.registeredByName.size() <= 120 &&
       data.receivedByName is string && data.receivedByName.size() <= 120 &&
@@ -148,7 +149,7 @@ service cloud.firestore {
       data.id == movementId &&
       isValidId(data.parcelId) &&
       data.parcelId == parcelId &&
-      data.type in ['received', 'notified', 'awaiting_signature', 'delivered'] &&
+      data.type in ['received', 'notified', 'whatsapp_sent', 'awaiting_signature', 'delivered'] &&
       data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
       data.description is string && data.description.size() <= 300 &&
       isValidId(data.actorUid) &&
@@ -340,11 +341,13 @@ service cloud.firestore {
                   'deliveredAt', 'movementCount', 'updatedAt'
                 ])
               ) ||
-              // Action 3: Staff updates resident binding or notes before delivery
+              // Action 3: Staff updates resident binding, phone, notes, or logs WhatsApp movement before delivery
               (
                 isStaff() &&
                 incoming().status == existing().status &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['residentUid', 'residentEmail', 'unit', 'recipientName', 'notes', 'updatedAt'])
+                incoming().movementCount >= existing().movementCount &&
+                incoming().movementCount <= existing().movementCount + 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['residentUid', 'residentEmail', 'residentPhone', 'unit', 'recipientName', 'notes', 'movementCount', 'updatedAt'])
               )
             )
           )
