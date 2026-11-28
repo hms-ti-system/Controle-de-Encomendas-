@@ -1,18 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  getRedirectResult,
-  onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   Bell,
   Camera,
   CheckCircle2,
   ClipboardList,
-  ExternalLink,
   FileSignature,
   LogIn,
   LogOut,
@@ -28,7 +20,6 @@ import { ReceiveParcelView } from './components/ReceiveParcelView';
 import { ResidentMobileView } from './components/ResidentMobileView';
 import { ResidentsView } from './components/ResidentsView';
 import { SignaturePadModal } from './components/SignaturePadModal';
-import { WhatsAppModal } from './components/WhatsAppModal';
 import { auth, googleProvider } from './lib/firebase';
 import {
   playNotificationChime,
@@ -61,8 +52,6 @@ function AppShell() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isStaffUser, setIsStaffUser] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [showNewTabHint, setShowNewTabHint] = useState(false);
-  const [loggingIn, setLoggingIn] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>('receive');
@@ -72,43 +61,12 @@ function AppShell() {
 
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [signatureParcel, setSignatureParcel] = useState<Parcel | null>(null);
-  const [whatsappParcel, setWhatsappParcel] = useState<Parcel | null>(null);
   const [liveToast, setLiveToast] = useState<AppNotification | null>(null);
 
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const notificationsBootstrappedRef = useRef(false);
 
-  const isEmbeddedWebView = useMemo(() => {
-    if (typeof navigator === 'undefined') return false;
-    return /WhatsApp|FBAN|FBAV|Instagram|Line|; wv\)/i.test(navigator.userAgent);
-  }, []);
-
-  const isInIframe = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.self !== window.top;
-    } catch {
-      return true;
-    }
-  }, []);
-
   useEffect(() => {
-    void getRedirectResult(auth).catch((err) => {
-      const fbErr = err as { code?: string; message?: string };
-      const code = fbErr?.code || '';
-      if (code === 'auth/missing-initial-state' || code === 'auth/web-storage-unsupported') {
-        setAuthError(
-          'O navegador bloqueou cookies/armazenamento de terceiros para concluir o redirecionamento. Abra o aplicativo diretamente no Chrome ou Safari (fora de aba anônima ou app integrado).'
-        );
-        setShowNewTabHint(true);
-      } else if (code) {
-        setAuthError(
-          `Não foi possível concluir o login por redirecionamento (${code}). Verifique se o domínio ${window.location.hostname} está autorizado no Firebase Authentication.`
-        );
-        setShowNewTabHint(true);
-      }
-    });
-
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       setAuthError('');
@@ -141,12 +99,9 @@ function AppShell() {
             : 'mobile'
         );
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Erro ao carregar perfil.';
-        if (msg.includes('Missing or insufficient permissions')) {
-          setAuthError('Permissão insuficiente ao carregar seu perfil no Firestore.');
-        } else {
-          setAuthError(msg);
-        }
+        setAuthError(
+          err instanceof Error ? err.message : 'Erro ao carregar perfil.'
+        );
       } finally {
         setAuthReady(true);
       }
@@ -215,70 +170,15 @@ function AppShell() {
   );
 
   const handleGoogleLogin = async () => {
-    if (loggingIn) return;
     setAuthError('');
-    setShowNewTabHint(false);
-    setLoggingIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const fbErr = err as { code?: string; message?: string };
-      const code = fbErr?.code || '';
-      const rawMsg = fbErr?.message || '';
-      if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'O navegador bloqueou a janela de login do Google. Tente o login por redirecionamento abaixo ou abra no Chrome/Safari.'
-        );
-        setShowNewTabHint(true);
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError(
-          'A janela de login foi fechada ou bloqueada antes da conclusão. No celular, tente o login por redirecionamento abaixo.'
-        );
-        setShowNewTabHint(true);
-      } else if (code === 'auth/unauthorized-domain') {
-        setAuthError(
-          `Domínio atual (${window.location.hostname}) não autorizado no Firebase Authentication. Confira se esse endereço exato está listado em Domínios Autorizados (sem https://).`
-        );
-        setShowNewTabHint(true);
-      } else if (code === 'auth/operation-not-allowed') {
-        setAuthError('O login com Google não está habilitado no Firebase Authentication.');
-      } else if (code === 'auth/network-request-failed') {
-        setAuthError('Falha de rede ao conectar com o Google. Verifique sua internet e tente novamente.');
-      } else if (code === 'auth/web-storage-unsupported' || code === 'auth/missing-initial-state') {
-        setAuthError(
-          'O navegador atual bloqueia cookies ou armazenamento necessários para o login Google. Tente abrir fora da aba anônima no Chrome ou Safari.'
-        );
-        setShowNewTabHint(true);
-      } else {
-        setAuthError(
-          `Erro no login com Google (${code || 'desconhecido'})${rawMsg ? `: ${rawMsg}` : ''}`
-        );
-        setShowNewTabHint(true);
-      }
-    } finally {
-      setLoggingIn(false);
-    }
-  };
-
-  const handleRedirectLogin = async () => {
-    if (loggingIn) return;
-    if (isInIframe) {
       setAuthError(
-        'O login por redirecionamento não funciona dentro de uma janela incorporada. Clique em "Abrir em nova aba" ao lado e faça login por lá.'
+        err instanceof Error
+          ? 'Não foi possível concluir o login com Google. Tente novamente.'
+          : 'Erro ao autenticar.'
       );
-      setShowNewTabHint(true);
-      return;
-    }
-    setAuthError('');
-    setLoggingIn(true);
-    try {
-      await signInWithRedirect(auth, googleProvider);
-    } catch (err) {
-      const fbErr = err as { code?: string; message?: string };
-      setAuthError(
-        `Falha ao redirecionar para o Google (${fbErr?.code || 'erro'}).`
-      );
-      setLoggingIn(false);
     }
   };
 
@@ -371,11 +271,10 @@ function AppShell() {
             <button
               type="button"
               onClick={handleGoogleLogin}
-              disabled={loggingIn}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4" />
-              {loggingIn ? 'Entrando...' : 'Entrar com Google'}
+              Entrar com Google
             </button>
           </div>
         </header>
@@ -395,39 +294,9 @@ function AppShell() {
                 </p>
               </div>
 
-              {isEmbeddedWebView && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                  Você abriu o link dentro de um navegador integrado (WhatsApp/app). Para fazer login com o Google, toque no menu e escolha <strong>Abrir no navegador</strong> (Chrome ou Safari).
-                </div>
-              )}
-
               {authError && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
-                  <p>{authError}</p>
-                  <p className="text-[11px] font-mono-tabular text-red-600">
-                    Domínio atual: {typeof window !== 'undefined' ? window.location.hostname : ''}
-                  </p>
-                  {showNewTabHint && (
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleRedirectLogin}
-                        disabled={loggingIn}
-                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-semibold hover:bg-red-800 transition-colors"
-                      >
-                        Tentar login por redirecionamento (celular)
-                      </button>
-                      <a
-                        href={typeof window !== 'undefined' ? window.location.href : '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Abrir em nova aba
-                      </a>
-                    </div>
-                  )}
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                  {authError}
                 </div>
               )}
 
@@ -435,11 +304,10 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
-                  disabled={loggingIn}
-                  className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2.5"
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors inline-flex items-center gap-2.5"
                 >
                   <LogIn className="w-4 h-4" />
-                  {loggingIn ? 'Conectando ao Google...' : 'Acessar Painel com Google'}
+                  Acessar Painel com Google
                 </button>
               </div>
             </div>
@@ -636,7 +504,6 @@ function AppShell() {
             onSelectParcel={(p) => setSelectedParcelId(p.id)}
             onOpenSignaturePad={(p) => setSignatureParcel(p)}
             onRequestSignature={handleRequestSignature}
-            onOpenWhatsApp={(p) => setWhatsappParcel(p)}
             onGoToReceive={isStaffUser ? () => setActiveTab('receive') : undefined}
           />
         )}
@@ -690,7 +557,6 @@ function AppShell() {
         onClose={() => setSelectedParcelId(null)}
         onRequestSignature={handleRequestSignature}
         onOpenSignaturePad={(p) => setSignatureParcel(p)}
-        onOpenWhatsApp={(p) => setWhatsappParcel(p)}
       />
 
       {/* Touch Signature Pad Modal */}
@@ -699,14 +565,6 @@ function AppShell() {
         defaultReceiverName={signatureParcel?.recipientName || profile.name}
         onClose={() => setSignatureParcel(null)}
         onConfirm={handleConfirmSignature}
-      />
-
-      {/* WhatsApp Message Modal */}
-      <WhatsAppModal
-        parcel={whatsappParcel}
-        profile={profile}
-        residents={residents}
-        onClose={() => setWhatsappParcel(null)}
       />
     </div>
   );

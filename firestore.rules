@@ -108,7 +108,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'id', 'platform', 'senderName', 'recipientName', 'unit', 'trackingCode',
         'notes', 'status', 'labelPhotoId', 'packagePhotoId', 'deliveryPhotoId',
-        'signaturePhotoId', 'residentUid', 'residentEmail', 'residentPhone', 'registeredByUid',
+        'signaturePhotoId', 'residentUid', 'residentEmail', 'registeredByUid',
         'registeredByName', 'receivedByName', 'movementCount', 'createdAt', 'updatedAt', 'deliveredAt'
       ]) &&
       isValidId(data.id) &&
@@ -126,7 +126,6 @@ service cloud.firestore {
       data.signaturePhotoId is string && data.signaturePhotoId.size() <= 128 &&
       data.residentUid is string && data.residentUid.size() <= 128 &&
       data.residentEmail is string && data.residentEmail.size() <= 120 &&
-      (!('residentPhone' in data) || (data.residentPhone is string && data.residentPhone.size() <= 30)) &&
       isValidId(data.registeredByUid) &&
       data.registeredByName is string && data.registeredByName.size() >= 1 && data.registeredByName.size() <= 120 &&
       data.receivedByName is string && data.receivedByName.size() <= 120 &&
@@ -149,7 +148,7 @@ service cloud.firestore {
       data.id == movementId &&
       isValidId(data.parcelId) &&
       data.parcelId == parcelId &&
-      data.type in ['received', 'notified', 'whatsapp_sent', 'awaiting_signature', 'delivered'] &&
+      data.type in ['received', 'notified', 'awaiting_signature', 'delivered'] &&
       data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
       data.description is string && data.description.size() <= 300 &&
       isValidId(data.actorUid) &&
@@ -202,7 +201,7 @@ service cloud.firestore {
     function isParcelResident(parcelData) {
       return isVerifiedUser() && (
         (parcelData.residentUid != '' && parcelData.residentUid == request.auth.uid) ||
-        (parcelData.residentEmail != '' && request.auth.token.email is string && parcelData.residentEmail == request.auth.token.email.lower())
+        (parcelData.residentEmail != '' && parcelData.residentEmail == request.auth.token.email)
       );
     }
 
@@ -257,13 +256,13 @@ service cloud.firestore {
         isStaff() ||
         (isVerifiedUser() && (
           (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
-          (existing().email != '' && request.auth.token.email is string && existing().email == request.auth.token.email.lower())
+          (existing().email != '' && existing().email == request.auth.token.email)
         ))
       );
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          existing().linkedUid == request.auth.uid ||
-          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().email == request.auth.token.email.lower())
+          (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
+          (existing().email != '' && existing().email == request.auth.token.email)
         )
       );
       allow create: if isValidId(residentId) &&
@@ -280,8 +279,7 @@ service cloud.firestore {
           (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'email', 'phone', 'linkedUid', 'updatedAt'])) ||
           (isVerifiedUser() &&
             existing().email != '' &&
-            request.auth.token.email is string &&
-            existing().email == request.auth.token.email.lower() &&
+            existing().email == request.auth.token.email &&
             incoming().linkedUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']))
         );
@@ -292,8 +290,8 @@ service cloud.firestore {
       allow get: if isValidId(parcelId) && (isStaff() || isParcelResident(existing()));
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          existing().residentUid == request.auth.uid ||
-          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().residentEmail == request.auth.token.email.lower())
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
         )
       );
       allow create: if isValidId(parcelId) &&
@@ -342,13 +340,11 @@ service cloud.firestore {
                   'deliveredAt', 'movementCount', 'updatedAt'
                 ])
               ) ||
-              // Action 3: Staff updates resident binding, phone, notes, or logs WhatsApp movement before delivery
+              // Action 3: Staff updates resident binding or notes before delivery
               (
                 isStaff() &&
                 incoming().status == existing().status &&
-                incoming().movementCount >= existing().movementCount &&
-                incoming().movementCount <= existing().movementCount + 1 &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['residentUid', 'residentEmail', 'residentPhone', 'unit', 'recipientName', 'notes', 'movementCount', 'updatedAt'])
+                incoming().diff(existing()).affectedKeys().hasOnly(['residentUid', 'residentEmail', 'unit', 'recipientName', 'notes', 'updatedAt'])
               )
             )
           )
@@ -387,7 +383,7 @@ service cloud.firestore {
         (isVerifiedUser() && (
           existing().ownerUid == request.auth.uid ||
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
         ))
       );
       allow list: if false;
@@ -411,13 +407,13 @@ service cloud.firestore {
         isStaff() ||
         (isVerifiedUser() && (
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
         ))
       );
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          existing().residentUid == request.auth.uid ||
-          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().residentEmail == request.auth.token.email.lower())
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
         )
       );
       allow create: if isValidId(notificationId) &&
@@ -437,7 +433,7 @@ service cloud.firestore {
         (
           isStaff() ||
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
         );
       allow delete: if isValidId(notificationId) && isAdmin();
     }

@@ -27,12 +27,7 @@ export const PLATFORMS: PlatformType[] = [
 
 export type ParcelStatus = 'waiting_pickup' | 'awaiting_signature' | 'delivered';
 export type UserRole = 'resident' | 'doorman' | 'admin';
-export type MovementType =
-  | 'received'
-  | 'notified'
-  | 'whatsapp_sent'
-  | 'awaiting_signature'
-  | 'delivered';
+export type MovementType = 'received' | 'notified' | 'awaiting_signature' | 'delivered';
 export type MediaKind = 'label' | 'package' | 'handover' | 'signature';
 export type NotificationType = 'parcel_arrived' | 'signature_requested' | 'parcel_delivered';
 
@@ -83,7 +78,6 @@ export interface Parcel {
   signaturePhotoId: string;
   residentUid: string;
   residentEmail: string;
-  residentPhone?: string;
   registeredByUid: string;
   registeredByName: string;
   receivedByName: string;

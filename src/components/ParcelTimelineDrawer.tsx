@@ -4,7 +4,6 @@ import {
   Clock,
   FileSignature,
   Image as ImageIcon,
-  MessageCircle,
   Package,
   Send,
   UserCheck,
@@ -20,7 +19,6 @@ interface ParcelTimelineDrawerProps {
   onClose: () => void;
   onRequestSignature: (parcel: Parcel) => Promise<void>;
   onOpenSignaturePad: (parcel: Parcel) => void;
-  onOpenWhatsApp: (parcel: Parcel) => void;
 }
 
 export const ParcelTimelineDrawer: React.FC<ParcelTimelineDrawerProps> = ({
@@ -29,7 +27,6 @@ export const ParcelTimelineDrawer: React.FC<ParcelTimelineDrawerProps> = ({
   onClose,
   onRequestSignature,
   onOpenSignaturePad,
-  onOpenWhatsApp,
 }) => {
   const [movements, setMovements] = useState<ParcelMovement[]>([]);
   const [mediaMap, setMediaMap] = useState<Record<string, ParcelMedia>>({});
@@ -153,28 +150,20 @@ export const ParcelTimelineDrawer: React.FC<ParcelTimelineDrawerProps> = ({
               )}
             </div>
 
-            {canManageAsStaff && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-xl border border-slate-200 bg-white">
+            {canManageAsStaff && parcel.status === 'waiting_pickup' && (
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white">
+                <p className="text-xs text-slate-600">
+                  Morador no local ou a caminho? Envie solicitação direta para o celular dele assinar.
+                </p>
                 <button
                   type="button"
-                  onClick={() => onOpenWhatsApp(parcel)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  disabled={requesting}
+                  onClick={handleRequestRemoteSign}
+                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-800 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  Enviar WhatsApp ao Morador
+                  <Send className="w-3.5 h-3.5" />
+                  {requesting ? 'Enviando...' : 'Pedir assinatura no celular'}
                 </button>
-
-                {parcel.status === 'waiting_pickup' && (
-                  <button
-                    type="button"
-                    disabled={requesting}
-                    onClick={handleRequestRemoteSign}
-                    className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-800 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {requesting ? 'Enviando...' : 'Pedir assinatura no celular'}
-                  </button>
-                )}
               </div>
             )}
 
