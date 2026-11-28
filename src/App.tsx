@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   Bell,
   Camera,
@@ -71,7 +78,37 @@ function AppShell() {
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const notificationsBootstrappedRef = useRef(false);
 
+  const isEmbeddedWebView = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /WhatsApp|FBAN|FBAV|Instagram|Line|; wv\)/i.test(navigator.userAgent);
+  }, []);
+
+  const isInIframe = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }, []);
+
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const fbErr = err as { code?: string; message?: string };
+      const code = fbErr?.code || '';
+      if (code === 'auth/missing-initial-state' || code === 'auth/web-storage-unsupported') {
+        setAuthError(
+          'O navegador bloqueou cookies/armazenamento de terceiros para concluir o redirecionamento. Abra o aplicativo diretamente no Chrome ou Safari (fora de aba anônima ou app integrado).'
+        );
+        setShowNewTabHint(true);
+      } else if (code) {
+        setAuthError(
+          `Não foi possível concluir o login por redirecionamento (${code}). Verifique se o domínio ${window.location.hostname} está autorizado no Firebase Authentication.`
+        );
+        setShowNewTabHint(true);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       setAuthError('');
@@ -187,29 +224,60 @@ function AppShell() {
     } catch (err) {
       const fbErr = err as { code?: string; message?: string };
       const code = fbErr?.code || '';
+      const rawMsg = fbErr?.message || '';
       if (code === 'auth/popup-blocked') {
         setAuthError(
-          'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site ou abra em uma nova aba.'
+          'O navegador bloqueou a janela de login do Google. Tente o login por redirecionamento abaixo ou abra no Chrome/Safari.'
         );
         setShowNewTabHint(true);
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError('A janela de login foi fechada antes da conclusão. Clique novamente para entrar.');
+        setAuthError(
+          'A janela de login foi fechada ou bloqueada antes da conclusão. No celular, tente o login por redirecionamento abaixo.'
+        );
+        setShowNewTabHint(true);
       } else if (code === 'auth/unauthorized-domain') {
         setAuthError(
-          `Domínio (${window.location.hostname}) não autorizado no Firebase Authentication. Abra pela URL oficial do app ou adicione este domínio nos Domínios Autorizados do Firebase.`
+          `Domínio atual (${window.location.hostname}) não autorizado no Firebase Authentication. Confira se esse endereço exato está listado em Domínios Autorizados (sem https://).`
         );
         setShowNewTabHint(true);
       } else if (code === 'auth/operation-not-allowed') {
-        setAuthError('O login com Google não está habilitado no projeto Firebase.');
+        setAuthError('O login com Google não está habilitado no Firebase Authentication.');
       } else if (code === 'auth/network-request-failed') {
-        setAuthError('Falha de rede ao conectar com o Google. Verifique sua conexão e tente novamente.');
+        setAuthError('Falha de rede ao conectar com o Google. Verifique sua internet e tente novamente.');
+      } else if (code === 'auth/web-storage-unsupported' || code === 'auth/missing-initial-state') {
+        setAuthError(
+          'O navegador atual bloqueia cookies ou armazenamento necessários para o login Google. Tente abrir fora da aba anônima no Chrome ou Safari.'
+        );
+        setShowNewTabHint(true);
       } else {
         setAuthError(
-          `Não foi possível concluir o login com Google${code ? ` (${code})` : ''}. Tente novamente ou abra o app em uma nova aba.`
+          `Erro no login com Google (${code || 'desconhecido'})${rawMsg ? `: ${rawMsg}` : ''}`
         );
         setShowNewTabHint(true);
       }
     } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleRedirectLogin = async () => {
+    if (loggingIn) return;
+    if (isInIframe) {
+      setAuthError(
+        'O login por redirecionamento não funciona dentro de uma janela incorporada. Clique em "Abrir em nova aba" ao lado e faça login por lá.'
+      );
+      setShowNewTabHint(true);
+      return;
+    }
+    setAuthError('');
+    setLoggingIn(true);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const fbErr = err as { code?: string; message?: string };
+      setAuthError(
+        `Falha ao redirecionar para o Google (${fbErr?.code || 'erro'}).`
+      );
       setLoggingIn(false);
     }
   };
@@ -327,19 +395,38 @@ function AppShell() {
                 </p>
               </div>
 
+              {isEmbeddedWebView && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  Você abriu o link dentro de um navegador integrado (WhatsApp/app). Para fazer login com o Google, toque no menu e escolha <strong>Abrir no navegador</strong> (Chrome ou Safari).
+                </div>
+              )}
+
               {authError && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2">
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
                   <p>{authError}</p>
+                  <p className="text-[11px] font-mono-tabular text-red-600">
+                    Domínio atual: {typeof window !== 'undefined' ? window.location.hostname : ''}
+                  </p>
                   {showNewTabHint && (
-                    <a
-                      href={typeof window !== 'undefined' ? window.location.href : '#'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Abrir aplicativo em nova aba para fazer login
-                    </a>
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleRedirectLogin}
+                        disabled={loggingIn}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-semibold hover:bg-red-800 transition-colors"
+                      >
+                        Tentar login por redirecionamento (celular)
+                      </button>
+                      <a
+                        href={typeof window !== 'undefined' ? window.location.href : '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Abrir em nova aba
+                      </a>
+                    </div>
                   )}
                 </div>
               )}

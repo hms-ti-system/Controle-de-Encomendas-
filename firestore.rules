@@ -202,7 +202,7 @@ service cloud.firestore {
     function isParcelResident(parcelData) {
       return isVerifiedUser() && (
         (parcelData.residentUid != '' && parcelData.residentUid == request.auth.uid) ||
-        (parcelData.residentEmail != '' && parcelData.residentEmail == request.auth.token.email)
+        (parcelData.residentEmail != '' && request.auth.token.email is string && parcelData.residentEmail == request.auth.token.email.lower())
       );
     }
 
@@ -257,13 +257,13 @@ service cloud.firestore {
         isStaff() ||
         (isVerifiedUser() && (
           (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
-          (existing().email != '' && existing().email == request.auth.token.email)
+          (existing().email != '' && request.auth.token.email is string && existing().email == request.auth.token.email.lower())
         ))
       );
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
-          (existing().email != '' && existing().email == request.auth.token.email)
+          existing().linkedUid == request.auth.uid ||
+          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().email == request.auth.token.email.lower())
         )
       );
       allow create: if isValidId(residentId) &&
@@ -280,7 +280,8 @@ service cloud.firestore {
           (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'email', 'phone', 'linkedUid', 'updatedAt'])) ||
           (isVerifiedUser() &&
             existing().email != '' &&
-            existing().email == request.auth.token.email &&
+            request.auth.token.email is string &&
+            existing().email == request.auth.token.email.lower() &&
             incoming().linkedUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']))
         );
@@ -291,8 +292,8 @@ service cloud.firestore {
       allow get: if isValidId(parcelId) && (isStaff() || isParcelResident(existing()));
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+          existing().residentUid == request.auth.uid ||
+          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().residentEmail == request.auth.token.email.lower())
         )
       );
       allow create: if isValidId(parcelId) &&
@@ -386,7 +387,7 @@ service cloud.firestore {
         (isVerifiedUser() && (
           existing().ownerUid == request.auth.uid ||
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
         ))
       );
       allow list: if false;
@@ -410,13 +411,13 @@ service cloud.firestore {
         isStaff() ||
         (isVerifiedUser() && (
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
         ))
       );
       allow list: if isStaff() || (
         isVerifiedUser() && (
-          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+          existing().residentUid == request.auth.uid ||
+          (request.auth.token.email is string && request.auth.token.email.size() > 0 && existing().residentEmail == request.auth.token.email.lower())
         )
       );
       allow create: if isValidId(notificationId) &&
@@ -436,7 +437,7 @@ service cloud.firestore {
         (
           isStaff() ||
           (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
-          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+          (existing().residentEmail != '' && request.auth.token.email is string && existing().residentEmail == request.auth.token.email.lower())
         );
       allow delete: if isValidId(notificationId) && isAdmin();
     }
