@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   FileSignature,
   LogIn,
   LogOut,
@@ -53,6 +54,8 @@ function AppShell() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isStaffUser, setIsStaffUser] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showNewTabHint, setShowNewTabHint] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>('receive');
@@ -101,9 +104,12 @@ function AppShell() {
             : 'mobile'
         );
       } catch (err) {
-        setAuthError(
-          err instanceof Error ? err.message : 'Erro ao carregar perfil.'
-        );
+        const msg = err instanceof Error ? err.message : 'Erro ao carregar perfil.';
+        if (msg.includes('Missing or insufficient permissions')) {
+          setAuthError('Permissão insuficiente ao carregar seu perfil no Firestore.');
+        } else {
+          setAuthError(msg);
+        }
       } finally {
         setAuthReady(true);
       }
@@ -172,15 +178,39 @@ function AppShell() {
   );
 
   const handleGoogleLogin = async () => {
+    if (loggingIn) return;
     setAuthError('');
+    setShowNewTabHint(false);
+    setLoggingIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? 'Não foi possível concluir o login com Google. Tente novamente.'
-          : 'Erro ao autenticar.'
-      );
+      const fbErr = err as { code?: string; message?: string };
+      const code = fbErr?.code || '';
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site ou abra em uma nova aba.'
+        );
+        setShowNewTabHint(true);
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('A janela de login foi fechada antes da conclusão. Clique novamente para entrar.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domínio (${window.location.hostname}) não autorizado no Firebase Authentication. Abra pela URL oficial do app ou adicione este domínio nos Domínios Autorizados do Firebase.`
+        );
+        setShowNewTabHint(true);
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError('O login com Google não está habilitado no projeto Firebase.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Falha de rede ao conectar com o Google. Verifique sua conexão e tente novamente.');
+      } else {
+        setAuthError(
+          `Não foi possível concluir o login com Google${code ? ` (${code})` : ''}. Tente novamente ou abra o app em uma nova aba.`
+        );
+        setShowNewTabHint(true);
+      }
+    } finally {
+      setLoggingIn(false);
     }
   };
 
@@ -273,10 +303,11 @@ function AppShell() {
             <button
               type="button"
               onClick={handleGoogleLogin}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+              disabled={loggingIn}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4" />
-              Entrar com Google
+              {loggingIn ? 'Entrando...' : 'Entrar com Google'}
             </button>
           </div>
         </header>
@@ -297,8 +328,19 @@ function AppShell() {
               </div>
 
               {authError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-                  {authError}
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2">
+                  <p>{authError}</p>
+                  {showNewTabHint && (
+                    <a
+                      href={typeof window !== 'undefined' ? window.location.href : '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Abrir aplicativo em nova aba para fazer login
+                    </a>
+                  )}
                 </div>
               )}
 
@@ -306,10 +348,11 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
-                  className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors inline-flex items-center gap-2.5"
+                  disabled={loggingIn}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2.5"
                 >
                   <LogIn className="w-4 h-4" />
-                  Acessar Painel com Google
+                  {loggingIn ? 'Conectando ao Google...' : 'Acessar Painel com Google'}
                 </button>
               </div>
             </div>
