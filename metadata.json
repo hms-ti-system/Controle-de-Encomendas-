@@ -1,0 +1,6 @@
+{
+  "name": "Portaria Express",
+  "description": "Controle de recebimento de encomendas do Mercado Livre, Shopee e outras plataformas com leitura automática de etiqueta por foto, notificação instantânea no celular do morador, assinatura na tela e registro automático de data, hora e fotos.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

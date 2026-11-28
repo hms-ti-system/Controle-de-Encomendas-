@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registered condominium administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized concierge or doorman user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 120 },
+        "shift": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "shift", "active", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with unit assignment and notification preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["resident", "doorman", "admin"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "pushEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "unit", "role", "phone", "pushEnabled", "createdAt", "updatedAt"]
+    },
+    "Resident": {
+      "title": "Resident",
+      "description": "Condominium resident directory entry linked to an apartment unit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "unit", "email", "phone", "linkedUid", "createdAt", "updatedAt"]
+    },
+    "Parcel": {
+      "title": "Parcel",
+      "description": "Tracked incoming delivery from Mercado Livre, Shopee, and other e-commerce platforms.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": {
+          "type": "string",
+          "enum": ["Mercado Livre", "Shopee", "Amazon", "Shein", "Magalu", "AliExpress", "Correios", "Jadlog", "Loggi", "Outra"]
+        },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "trackingCode": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["waiting_pickup", "awaiting_signature", "delivered"] },
+        "labelPhotoId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "packagePhotoId": { "type": "string", "maxLength": 128 },
+        "deliveryPhotoId": { "type": "string", "maxLength": 128 },
+        "signaturePhotoId": { "type": "string", "maxLength": 128 },
+        "residentUid": { "type": "string", "maxLength": 128 },
+        "residentEmail": { "type": "string", "maxLength": 120 },
+        "registeredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "registeredByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "receivedByName": { "type": "string", "maxLength": 120 },
+        "movementCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "deliveredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "platform",
+        "senderName",
+        "recipientName",
+        "unit",
+        "trackingCode",
+        "notes",
+        "status",
+        "labelPhotoId",
+        "packagePhotoId",
+        "deliveryPhotoId",
+        "signaturePhotoId",
+        "residentUid",
+        "residentEmail",
+        "registeredByUid",
+        "registeredByName",
+        "receivedByName",
+        "movementCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ParcelMovement": {
+      "title": "ParcelMovement",
+      "description": "Immutable chronological audit entry with timestamp and photo reference for every parcel movement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parcelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["received", "notified", "awaiting_signature", "delivered"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["doorman", "resident", "admin"] },
+        "photoId": { "type": "string", "maxLength": 128 },
+        "signaturePhotoId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "parcelId",
+        "type",
+        "title",
+        "description",
+        "actorUid",
+        "actorName",
+        "actorRole",
+        "photoId",
+        "signaturePhotoId",
+        "createdAt"
+      ]
+    },
+    "ParcelMedia": {
+      "title": "ParcelMedia",
+      "description": "Compressed image or digital signature payload isolated from parcel list queries.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parcelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["label", "package", "handover", "signature"] },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 350000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "residentUid": { "type": "string", "maxLength": 128 },
+        "residentEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parcelId", "kind", "dataUrl", "ownerUid", "residentUid", "residentEmail", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Instant resident notification for parcel arrival or signature request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parcelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "maxLength": 128 },
+        "residentEmail": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["parcel_arrived", "signature_requested", "parcel_delivered"] },
+        "read": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "parcelId",
+        "residentUid",
+        "residentEmail",
+        "unit",
+        "title",
+        "message",
+        "platform",
+        "type",
+        "read",
+        "createdByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Administrator role registry."
+    },
+    "/staff/{userId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Authorized concierge and doorman staff accounts."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles with PII isolated to owner and staff."
+    },
+    "/residents/{residentId}": {
+      "schema": { "$ref": "#/entities/Resident" },
+      "description": "Condominium resident directory managed by portaria staff."
+    },
+    "/parcels/{parcelId}": {
+      "schema": { "$ref": "#/entities/Parcel" },
+      "description": "Incoming parcels registered at portaria."
+    },
+    "/parcels/{parcelId}/movements/{movementId}": {
+      "schema": { "$ref": "#/entities/ParcelMovement" },
+      "description": "Immutable movement audit log for each parcel."
+    },
+    "/parcelMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/ParcelMedia" },
+      "description": "Compressed label photos, handover photos, and signature images."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Instant resident notifications."
+    }
+  }
+}

@@ -1,0 +1,441 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'pgmisisredex@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStaff() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'shift', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'shift', 'active', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.shift is string && data.shift.size() >= 1 && data.shift.size() <= 40 &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'unit', 'role', 'phone', 'pushEnabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'unit', 'role', 'phone', 'pushEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.unit is string && data.unit.size() <= 40 &&
+        data.role in ['resident', 'doorman', 'admin'] &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.pushEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResident(data, residentId) {
+      return data.keys().hasAll(['id', 'name', 'unit', 'email', 'phone', 'linkedUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'unit', 'email', 'phone', 'linkedUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == residentId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.linkedUid is string && data.linkedUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParcel(data, parcelId) {
+      return data.keys().hasAll([
+        'id', 'platform', 'senderName', 'recipientName', 'unit', 'trackingCode',
+        'notes', 'status', 'labelPhotoId', 'packagePhotoId', 'deliveryPhotoId',
+        'signaturePhotoId', 'residentUid', 'residentEmail', 'registeredByUid',
+        'registeredByName', 'receivedByName', 'movementCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'platform', 'senderName', 'recipientName', 'unit', 'trackingCode',
+        'notes', 'status', 'labelPhotoId', 'packagePhotoId', 'deliveryPhotoId',
+        'signaturePhotoId', 'residentUid', 'residentEmail', 'registeredByUid',
+        'registeredByName', 'receivedByName', 'movementCount', 'createdAt', 'updatedAt', 'deliveredAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == parcelId &&
+      data.platform in ['Mercado Livre', 'Shopee', 'Amazon', 'Shein', 'Magalu', 'AliExpress', 'Correios', 'Jadlog', 'Loggi', 'Outra'] &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 140 &&
+      data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 140 &&
+      data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+      data.trackingCode is string && data.trackingCode.size() <= 80 &&
+      data.notes is string && data.notes.size() <= 400 &&
+      data.status in ['waiting_pickup', 'awaiting_signature', 'delivered'] &&
+      isValidId(data.labelPhotoId) &&
+      data.packagePhotoId is string && data.packagePhotoId.size() <= 128 &&
+      data.deliveryPhotoId is string && data.deliveryPhotoId.size() <= 128 &&
+      data.signaturePhotoId is string && data.signaturePhotoId.size() <= 128 &&
+      data.residentUid is string && data.residentUid.size() <= 128 &&
+      data.residentEmail is string && data.residentEmail.size() <= 120 &&
+      isValidId(data.registeredByUid) &&
+      data.registeredByName is string && data.registeredByName.size() >= 1 && data.registeredByName.size() <= 120 &&
+      data.receivedByName is string && data.receivedByName.size() <= 120 &&
+      data.movementCount is int && data.movementCount >= 1 && data.movementCount <= 100 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('deliveredAt' in data) || data.deliveredAt is timestamp);
+    }
+
+    function isValidMovement(data, parcelId, movementId) {
+      return data.keys().hasAll([
+        'id', 'parcelId', 'type', 'title', 'description',
+        'actorUid', 'actorName', 'actorRole', 'photoId', 'signaturePhotoId', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'parcelId', 'type', 'title', 'description',
+        'actorUid', 'actorName', 'actorRole', 'photoId', 'signaturePhotoId', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == movementId &&
+      isValidId(data.parcelId) &&
+      data.parcelId == parcelId &&
+      data.type in ['received', 'notified', 'awaiting_signature', 'delivered'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+      data.description is string && data.description.size() <= 300 &&
+      isValidId(data.actorUid) &&
+      data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+      data.actorRole in ['doorman', 'resident', 'admin'] &&
+      data.photoId is string && data.photoId.size() <= 128 &&
+      data.signaturePhotoId is string && data.signaturePhotoId.size() <= 128 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidParcelMedia(data, mediaId) {
+      return data.keys().hasAll(['id', 'parcelId', 'kind', 'dataUrl', 'ownerUid', 'residentUid', 'residentEmail', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'parcelId', 'kind', 'dataUrl', 'ownerUid', 'residentUid', 'residentEmail', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == mediaId &&
+        isValidId(data.parcelId) &&
+        data.kind in ['label', 'package', 'handover', 'signature'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 350000 &&
+        data.dataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*') &&
+        isValidId(data.ownerUid) &&
+        data.residentUid is string && data.residentUid.size() <= 128 &&
+        data.residentEmail is string && data.residentEmail.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+        'id', 'parcelId', 'residentUid', 'residentEmail', 'unit',
+        'title', 'message', 'platform', 'type', 'read', 'createdByUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'parcelId', 'residentUid', 'residentEmail', 'unit',
+        'title', 'message', 'platform', 'type', 'read', 'createdByUid', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == notificationId &&
+      isValidId(data.parcelId) &&
+      data.residentUid is string && data.residentUid.size() <= 128 &&
+      data.residentEmail is string && data.residentEmail.size() <= 120 &&
+      data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+      data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+      data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40 &&
+      data.type in ['parcel_arrived', 'signature_requested', 'parcel_delivered'] &&
+      data.read is bool &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is timestamp;
+    }
+
+    function isParcelResident(parcelData) {
+      return isVerifiedUser() && (
+        (parcelData.residentUid != '' && parcelData.residentUid == request.auth.uid) ||
+        (parcelData.residentEmail != '' && parcelData.residentEmail == request.auth.token.email)
+      );
+    }
+
+    // --- Collection Rules ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminUser(incoming(), userId) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /staff/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidStaffMember(incoming(), userId) && incoming().createdAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidStaffMember(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'shift', 'active']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isStaff() || (isVerifiedUser() && request.auth.uid == userId));
+      allow list: if isStaff() || (isVerifiedUser() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'resident' || isAdmin());
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'role', 'phone', 'pushEnabled', 'updatedAt'])) ||
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'phone', 'pushEnabled', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /residents/{residentId} {
+      allow get: if isValidId(residentId) && (
+        isStaff() ||
+        (isVerifiedUser() && (
+          (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
+          (existing().email != '' && existing().email == request.auth.token.email)
+        ))
+      );
+      allow list: if isStaff() || (
+        isVerifiedUser() && (
+          (existing().linkedUid != '' && existing().linkedUid == request.auth.uid) ||
+          (existing().email != '' && existing().email == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(residentId) &&
+        isStaff() &&
+        isValidResident(incoming(), residentId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(residentId) &&
+        isValidResident(incoming(), residentId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'email', 'phone', 'linkedUid', 'updatedAt'])) ||
+          (isVerifiedUser() &&
+            existing().email != '' &&
+            existing().email == request.auth.token.email &&
+            incoming().linkedUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']))
+        );
+      allow delete: if isValidId(residentId) && isStaff();
+    }
+
+    match /parcels/{parcelId} {
+      allow get: if isValidId(parcelId) && (isStaff() || isParcelResident(existing()));
+      allow list: if isStaff() || (
+        isVerifiedUser() && (
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(parcelId) &&
+        isStaff() &&
+        isValidParcel(incoming(), parcelId) &&
+        incoming().registeredByUid == request.auth.uid &&
+        incoming().status == 'waiting_pickup' &&
+        incoming().movementCount == 1 &&
+        incoming().signaturePhotoId == '' &&
+        incoming().deliveryPhotoId == '' &&
+        incoming().receivedByName == '' &&
+        !('deliveredAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(parcelId) &&
+        isVerifiedUser() &&
+        isValidParcel(incoming(), parcelId) &&
+        incoming().id == existing().id &&
+        incoming().registeredByUid == existing().registeredByUid &&
+        incoming().registeredByName == existing().registeredByName &&
+        incoming().labelPhotoId == existing().labelPhotoId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status != 'delivered' && (
+              // Action 1: Staff requests signature on resident phone or adds handover photo
+              (
+                isStaff() &&
+                incoming().status == 'awaiting_signature' &&
+                incoming().movementCount == existing().movementCount + 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryPhotoId', 'movementCount', 'updatedAt'])
+              ) ||
+              // Action 2: Staff or Resident completes delivery with digital signature
+              (
+                (isStaff() || isParcelResident(existing())) &&
+                incoming().status == 'delivered' &&
+                isValidId(incoming().signaturePhotoId) &&
+                incoming().receivedByName.size() >= 1 &&
+                incoming().deliveredAt == request.time &&
+                incoming().movementCount == existing().movementCount + 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'signaturePhotoId', 'deliveryPhotoId', 'receivedByName',
+                  'deliveredAt', 'movementCount', 'updatedAt'
+                ])
+              ) ||
+              // Action 3: Staff updates resident binding or notes before delivery
+              (
+                isStaff() &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['residentUid', 'residentEmail', 'unit', 'recipientName', 'notes', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(parcelId) && isAdmin();
+
+      match /movements/{movementId} {
+        allow get: if isValidId(parcelId) && isValidId(movementId) && (
+          isStaff() ||
+          isParcelResident(get(/databases/$(database)/documents/parcels/$(parcelId)).data)
+        );
+        allow list: if isValidId(parcelId) && (
+          isStaff() ||
+          isParcelResident(get(/databases/$(database)/documents/parcels/$(parcelId)).data)
+        );
+        allow create: if isValidId(parcelId) &&
+          isValidId(movementId) &&
+          isVerifiedUser() &&
+          isValidMovement(incoming(), parcelId, movementId) &&
+          incoming().actorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/parcels/$(parcelId)) &&
+          (
+            isStaff() ||
+            isParcelResident(getAfter(/databases/$(database)/documents/parcels/$(parcelId)).data)
+          );
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    match /parcelMedia/{mediaId} {
+      allow get: if isValidId(mediaId) && (
+        isStaff() ||
+        (isVerifiedUser() && (
+          existing().ownerUid == request.auth.uid ||
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+        ))
+      );
+      allow list: if false;
+      allow create: if isValidId(mediaId) &&
+        isVerifiedUser() &&
+        isValidParcelMedia(incoming(), mediaId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          isStaff() ||
+          (incoming().kind in ['signature', 'handover'] &&
+            existsAfter(/databases/$(database)/documents/parcels/$(incoming().parcelId)) &&
+            isParcelResident(getAfter(/databases/$(database)/documents/parcels/$(incoming().parcelId)).data))
+        );
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isStaff() ||
+        (isVerifiedUser() && (
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+        ))
+      );
+      allow list: if isStaff() || (
+        isVerifiedUser() && (
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/parcels/$(incoming().parcelId)) &&
+        (
+          isStaff() ||
+          isParcelResident(getAfter(/databases/$(database)/documents/parcels/$(incoming().parcelId)).data)
+        );
+      allow update: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+        (
+          isStaff() ||
+          (existing().residentUid != '' && existing().residentUid == request.auth.uid) ||
+          (existing().residentEmail != '' && existing().residentEmail == request.auth.token.email)
+        );
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+  }
+}
