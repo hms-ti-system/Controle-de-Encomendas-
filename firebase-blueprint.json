@@ -80,6 +80,7 @@
         "signaturePhotoId": { "type": "string", "maxLength": 128 },
         "residentUid": { "type": "string", "maxLength": 128 },
         "residentEmail": { "type": "string", "maxLength": 120 },
+        "residentPhone": { "type": "string", "maxLength": 30 },
         "registeredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "registeredByName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "receivedByName": { "type": "string", "maxLength": 120 },
@@ -118,7 +119,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "parcelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["received", "notified", "awaiting_signature", "delivered"] },
+        "type": { "type": "string", "enum": ["received", "notified", "whatsapp_sent", "awaiting_signature", "delivered"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "description": { "type": "string", "maxLength": 300 },
         "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },

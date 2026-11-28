@@ -6,6 +6,7 @@ import {
   Clock,
   Eye,
   FileSignature,
+  Mail,
   PackageCheck,
   Smartphone,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ interface ResidentMobileViewProps {
   onSelectParcel: (parcel: Parcel) => void;
   onOpenSignaturePad: (parcel: Parcel) => void;
   onProfileUpdated: () => void;
+  onSwitchGmailAccount: () => void;
 }
 
 export const ResidentMobileView: React.FC<ResidentMobileViewProps> = ({
@@ -31,6 +33,7 @@ export const ResidentMobileView: React.FC<ResidentMobileViewProps> = ({
   onSelectParcel,
   onOpenSignaturePad,
   onProfileUpdated,
+  onSwitchGmailAccount,
 }) => {
   const [unitInput, setUnitInput] = useState(profile.unit || '');
   const [phoneInput, setPhoneInput] = useState(profile.phone || '');
@@ -228,6 +231,20 @@ export const ResidentMobileView: React.FC<ResidentMobileViewProps> = ({
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
               >
                 {savingUnit ? 'Salvando...' : 'Salvar Unidade'}
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex items-center gap-2 text-xs text-slate-600">
+                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{profile.email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={onSwitchGmailAccount}
+                className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+              >
+                Trocar Gmail
               </button>
             </div>
           </form>

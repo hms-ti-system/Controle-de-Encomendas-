@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   Bell,
   Camera,
   CheckCircle2,
   ClipboardList,
   FileSignature,
-  LogIn,
   LogOut,
+  Mail,
   Package,
   Smartphone,
   Users,
@@ -20,7 +20,7 @@ import { ReceiveParcelView } from './components/ReceiveParcelView';
 import { ResidentMobileView } from './components/ResidentMobileView';
 import { ResidentsView } from './components/ResidentsView';
 import { SignaturePadModal } from './components/SignaturePadModal';
-import { auth, googleProvider } from './lib/firebase';
+import { auth, signInWithGmail } from './lib/firebase';
 import {
   playNotificationChime,
   triggerMobileBrowserNotification,
@@ -52,6 +52,8 @@ function AppShell() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isStaffUser, setIsStaffUser] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [gmailHint, setGmailHint] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>('receive');
@@ -169,16 +171,33 @@ function AppShell() {
     [notifications]
   );
 
-  const handleGoogleLogin = async () => {
+  const handleGmailLogin = async (hint?: string) => {
     setAuthError('');
+    setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGmail(hint ?? gmailHint);
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? 'Não foi possível concluir o login com Google. Tente novamente.'
-          : 'Erro ao autenticar.'
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'O navegador bloqueou a janela do Gmail. Libere os pop-ups para este site e clique novamente em Entrar com Gmail.'
+        );
+      } else if (code === 'auth/popup-closed-by-user') {
+        setAuthError('Login cancelado. Selecione sua conta Gmail para continuar.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domínio (${window.location.hostname}) não autorizado no Firebase Auth. Adicione este domínio em Authentication > Settings > Authorized domains.`
+        );
+      } else {
+        setAuthError(
+          'Não foi possível concluir o login com Gmail. Verifique a conexão e tente novamente.'
+        );
+      }
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -270,11 +289,12 @@ function AppShell() {
             </nav>
             <button
               type="button"
-              onClick={handleGoogleLogin}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+              disabled={signingIn}
+              onClick={() => void handleGmailLogin()}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-60 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
             >
-              <LogIn className="w-4 h-4" />
-              Entrar com Google
+              <Mail className="w-4 h-4" />
+              Entrar com Gmail
             </button>
           </div>
         </header>
@@ -295,21 +315,49 @@ function AppShell() {
               </div>
 
               {authError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
                   {authError}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleGmailLogin();
+                }}
+                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 max-w-md"
+              >
+                <div>
+                  <label
+                    htmlFor="gmail-hint-input"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
+                  >
+                    Seu endereço Gmail (opcional)
+                  </label>
+                  <input
+                    id="gmail-hint-input"
+                    type="email"
+                    value={gmailHint}
+                    onChange={(e) => setGmailHint(e.target.value)}
+                    placeholder="seunome@gmail.com"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+
                 <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors inline-flex items-center gap-2.5"
+                  type="submit"
+                  disabled={signingIn}
+                  className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2.5"
                 >
-                  <LogIn className="w-4 h-4" />
-                  Acessar Painel com Google
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#FFFFFF"
+                      d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"
+                    />
+                  </svg>
+                  {signingIn ? 'Conectando com Gmail...' : 'Entrar com Gmail'}
                 </button>
-              </div>
+              </form>
             </div>
 
             <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-slate-200 bg-white min-h-[280px]">
@@ -517,6 +565,7 @@ function AppShell() {
             onSelectParcel={(p) => setSelectedParcelId(p.id)}
             onOpenSignaturePad={(p) => setSignatureParcel(p)}
             onProfileUpdated={handleRefreshProfile}
+            onSwitchGmailAccount={() => void handleGmailLogin('')}
           />
         )}
 

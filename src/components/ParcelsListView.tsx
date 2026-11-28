@@ -4,6 +4,7 @@ import {
   Clock,
   Eye,
   FileSignature,
+  MessageCircle,
   Package,
   Search,
   Send,
@@ -17,6 +18,7 @@ interface ParcelsListViewProps {
   onSelectParcel: (parcel: Parcel) => void;
   onOpenSignaturePad: (parcel: Parcel) => void;
   onRequestSignature: (parcel: Parcel) => Promise<void>;
+  onOpenWhatsApp: (parcel: Parcel) => void;
   onGoToReceive?: () => void;
 }
 
@@ -26,6 +28,7 @@ export const ParcelsListView: React.FC<ParcelsListViewProps> = ({
   onSelectParcel,
   onOpenSignaturePad,
   onRequestSignature,
+  onOpenWhatsApp,
   onGoToReceive,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -260,6 +263,17 @@ export const ParcelsListView: React.FC<ParcelsListViewProps> = ({
                       <Eye className="w-3.5 h-3.5" />
                       Fotos e Histórico ({parcel.movementCount})
                     </button>
+
+                    {canManageAsStaff && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenWhatsApp(parcel)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp
+                      </button>
+                    )}
 
                     {canManageAsStaff && parcel.status === 'waiting_pickup' && (
                       <button
